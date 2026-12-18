@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>facs-live</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --line: #262a33; --ink: #e7e9ee; --muted: #8a90a0;
+    --accent: #5aa9ff; --trace: #4a5568; --low: #3b82f6; --med: #8b5cf6; --high: #ec4899;
+    --solid: #22c55e; --moderate: #eab308; --weak: #f97316; --warn: #f59e0b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; }
+  .pill { padding: 2px 8px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .pill.ok { color: var(--solid); border-color: #1f4d33; }
+  .pill.bad { color: var(--warn); border-color: #5a4310; }
+  button { background: var(--accent); color: #04111f; border: 0; border-radius: 6px; padding: 6px 12px; font-weight: 600; cursor: pointer; }
+  button:hover, .btn:hover { filter: brightness(1.1); }
+  .ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  .btn { border-radius: 6px; padding: 6px 12px; font-weight: 600; text-decoration: none; font-size: 13px; }
+  .stack > .panel { margin-bottom: 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .tile { background: #12151b; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  .tile b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .tile span { color: var(--muted); font-size: 11px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; min-height: 26px; margin-bottom: 8px; }
+  .chip { padding: 3px 10px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line); }
+  .fam-positive { color: #4ade80; border-color: #1f4d33; } .fam-negative { color: #93c5fd; border-color: #1e3a5f; }
+  .fam-rejection { color: #fca5a5; border-color: #5f1e1e; } .fam-surprise { color: #fde68a; border-color: #5a4310; }
+  .fam-other { color: var(--muted); }
+  #timeline { width: 100%; height: 230px; display: block; background: #0c0e12; border-radius: 6px; }
+  table.sum td, table.sum th { font-size: 12px; padding: 3px 6px; font-variant-numeric: tabular-nums; }
+  table.sum td.num, table.sum th.num { text-align: right; }
+  #log { max-height: 240px; overflow: auto; font-size: 12px; font-variant-numeric: tabular-nums; }
+  #log div { padding: 2px 0; border-bottom: 1px solid #1d2028; }
+  #log .brief { color: var(--high); }
+  #log .lowc { opacity: .55; }
+  .muted { color: var(--muted); font-size: 12px; }
+  main { display: grid; grid-template-columns: 260px 1fr; gap: 16px; padding: 16px; max-width: 1200px; margin: 0 auto; }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .panel h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+  #preview { width: 224px; height: 224px; border-radius: 8px; background: #000; display: block; margin: 0 auto; object-fit: cover; }
+  .kv { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-variant-numeric: tabular-nums; }
+  .kv span:nth-child(odd) { color: var(--muted); }
+  .side > .panel { margin-bottom: 16px; }
+  #calib { margin-top: 8px; }
+  .meter { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin-top: 4px; }
+  .meter > div { height: 100%; background: var(--accent); width: 0; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 11px; color: var(--muted); font-weight: 600; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  td { padding: 5px 6px; border-bottom: 1px solid #1d2028; vertical-align: middle; }
+  tr.group td { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; padding-top: 12px; border: 0; }
+  td.au { font-weight: 700; width: 46px; font-variant-numeric: tabular-nums; }
+  td.name { width: 190px; }
+  td.name small { display: block; color: var(--muted); font-size: 11px; }
+  .tier { font-size: 11px; padding: 1px 6px; border-radius: 4px; border: 1px solid; }
+  .tier.solid { color: var(--solid); } .tier.moderate { color: var(--moderate); } .tier.weak { color: var(--weak); }
+  .bar { position: relative; height: 14px; background: #0c0e12; border-radius: 4px; overflow: hidden; min-width: 120px; }
+  .bar .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--trace); transition: width 80ms linear; }
+  .bar .base { position: absolute; top: 0; bottom: 0; width: 2px; background: #cbd5e1; opacity: .6; }
+  .bar .tick { position: absolute; top: 0; bottom: 0; width: 1px; background: #2f3542; }
+  td.band { width: 90px; font-size: 12px; }
+  .b-none { color: #4b5263; } .b-trace { color: var(--muted); font-style: italic; } .b-low { color: var(--low); }
+  .b-medium { color: var(--med); } .b-high { color: var(--high); font-weight: 700; } .b-present { color: var(--accent); }
+  td.flags { width: 120px; font-size: 11px; color: var(--warn); }
+  tr.dim { opacity: .45; }
+  .notice { color: var(--muted); font-size: 12px; padding: 0 16px 24px; max-width: 1200px; margin: 0 auto; }
+  #expr .row { display: grid; grid-template-columns: 80px 1fr 40px; gap: 6px; align-items: center; font-size: 12px; }
+  #events { max-height: 160px; overflow: auto; font-size: 12px; font-variant-numeric: tabular-nums; }
+  #events div { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>facs-live</h1>
+  <span class="pill" id="conn">connecting…</span>
+  <span class="pill" id="fps">– fps</span>
+  <span class="pill" id="face">no face</span>
+  <span class="pill" id="quality">quality –</span>
+  <span class="pill" id="calstate">baseline –</span>
+  <button id="recal" title="Hold a relaxed, neutral face for a few seconds">Recalibrate neutral face</button>
+  <button id="reset" class="ghost" title="Clear events and summary; keeps the baseline">New session</button>
+  <a id="download" class="ghost btn" href="/session.json" download="facs-session.json" title="Summary and every event as JSON">Download session</a>
+</header>
+<main>
+  <div class="side">
+    <div class="panel">
+      <h2>What the AU model sees</h2>
+      <img id="preview" alt="aligned face crop">
+      <div id="calib" class="kv"></div>
+    </div>
+    <div class="panel">
+      <h2>Head and light</h2>
+      <div class="kv">
+        <span>Yaw</span><span id="yaw">–</span>
+        <span>Pitch</span><span id="pitch">–</span>
+        <span>Roll</span><span id="roll">–</span>
+        <span>Brightness</span><span id="bright">–</span>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Eyes (blinks filtered)</h2>
+      <div class="kv">
+        <span>Right / left open</span><span id="eyeopen">–</span>
+        <span>Blinks (AU45)</span><span id="blinks">0</span>
+        <span>Per minute</span><span id="bpm">–</span>
+      </div>
+      <div id="events"></div>
+    </div>
+    <div class="panel" id="exprpanel" hidden>
+      <h2>Expression model (descriptive)</h2>
+      <div id="expr"></div>
+    </div>
+  </div>
+  <div class="stack">
+  <div class="panel">
+    <h2>Session summary</h2>
+    <div class="tiles">
+      <div class="tile"><b id="s-dur">0:00</b><span>session length</span></div>
+      <div class="tile"><b id="s-face">–</b><span>face tracked</span></div>
+      <div class="tile"><b id="s-qual">–</b><span>good-quality frames</span></div>
+      <div class="tile"><b id="s-blinks">–</b><span>blinks per minute</span></div>
+      <div class="tile"><b id="s-events">0</b><span>AU events</span></div>
+    </div>
+    <div class="chips" id="s-families"></div>
+    <table class="sum">
+      <thead><tr><th>AU</th><th>Name</th><th>Trust</th><th class="num">Events</th><th class="num">Per min</th>
+        <th class="num">Active</th><th class="num">Mean</th><th class="num">Brief (&lt;0.5 s)</th></tr></thead>
+      <tbody id="s-aus"><tr><td colspan="8" class="muted">Events start after the neutral baseline is set.</td></tr></tbody>
+    </table>
+    <p class="muted">Session counts are more trustworthy than any single frame: automated coding matches human coders closely on
+      how often each AU occurs, much less on exact frames (Girard et al. 2014).</p>
+  </div>
+  <div class="panel">
+    <h2>Now</h2>
+    <div class="chips" id="matches"><span class="muted">no expression pattern</span></div>
+    <canvas id="timeline" width="900" height="230"></canvas>
+    <p class="muted">Last 30 s. Bars are AU events (onset to offset); pink = brief (&lt;0.5 s), faded = low-quality frames, outlined = still going.</p>
+  </div>
+  <div class="panel">
+    <h2>Event log</h2>
+    <div id="log"><span class="muted">No events yet.</span></div>
+  </div>
+  <div class="panel">
+    <h2>Action units, relative to your neutral face</h2>
+    <table>
+      <thead><tr><th>AU</th><th>Name</th><th>Trust</th><th>Level</th><th>Band</th><th>Notes</th></tr></thead>
+      <tbody id="aus"></tbody>
+    </table>
+  </div>
+  </div>
+</main>
+<p class="notice">
+  Bars show movement above your neutral baseline (white mark = baseline). Intensity AUs: trace (uncertain, roughly FACS A),
+  low (≈B), medium (≈C), high (≈D–E). Presence-only AUs show a probability. "Trust" is how well two certified human coders
+  agreed on that AU (Sayette et al. 2001, kappa at 1/6 s): weak AUs are hard even for experts.
+  This tool describes facial muscle movements. It cannot tell whether anyone is lying or what they feel.
+  Models: LibreFace (USC research licence, non-commercial) and MediaPipe (Apache 2.0). Video stays on this computer.
+</p>
+<script>
+const $ = id => document.getElementById(id);
+const rows = new Map();
+let latestMatches = [];
+let hello = null, latest = null, scheduled = false, ws = null;
+let pastEvents = [], ongoing = [], summary = null, nowT = 0, pendingFinished = [];
+const AU_ROWS = [1, 2, 4, 5, 6, 7, 9, 10, 12, 14, 15, 17, 20, 23, 24, 25, 26];
+const fmtT = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const BAND_LABEL = { none: '–', trace: 'trace?', low: 'low', medium: 'medium', high: 'high' };
+const BAND_COLOR = { none: 'var(--trace)', trace: 'var(--trace)', low: 'var(--low)', medium: 'var(--med)', high: 'var(--high)' };
+
+function buildTable(aus, cfg) {
+  const tb = $('aus'); tb.innerHTML = ''; rows.clear();
+  for (const region of ['upper', 'lower']) {
+    const g = document.createElement('tr'); g.className = 'group';
+    g.innerHTML = `<td colspan="6">${region} face</td>`; tb.appendChild(g);
+    for (const a of aus.filter(a => a.region === region)) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td class="au">AU${a.au}</td>
+        <td class="name">${a.name}<small>${a.description}</small></td>
+        <td><span class="tier ${a.tier}" title="human coder kappa ${a.kappa.toFixed(2)}">${a.tier}</span></td>
+        <td><div class="bar"><div class="fill"></div><div class="base"></div></div></td>
+        <td class="band b-none">–</td><td class="flags"></td>`;
+      const bar = tr.querySelector('.bar');
+      if (cfg) for (const k of ['trace', 'low', 'medium', 'high']) {
+        const t = document.createElement('div'); t.className = 'tick'; t.dataset.th = k; bar.appendChild(t);
+      }
+      tb.appendChild(tr);
+      rows.set(a.au, { tr, fill: tr.querySelector('.fill'), base: tr.querySelector('.base'),
+        band: tr.querySelector('.band'), flags: tr.querySelector('.flags'), bar });
+    }
+  }
+}
+
+function render() {
+  scheduled = false;
+  const m = latest; if (!m) return;
+  renderSummary();
+  renderTimeline();
+  logEvents(pendingFinished); pendingFinished = [];
+  $('matches').innerHTML = latestMatches.length
+    ? latestMatches.map(x => `<span class="chip fam-${x.family}" title="${(hello.expression_rules.find(r => r.name === x.name) || {}).note || ''}">${x.name}${x.with.length ? ' +' + x.with.map(a => 'AU' + a).join('+') : ''}</span>`).join('')
+    : '<span class="muted">no expression pattern</span>';
+  $('fps').textContent = `${m.fps.toFixed(1)} fps · ${m.proc_ms.toFixed(0)} ms`;
+  $('face').textContent = m.face ? 'face tracked' : 'no face';
+  $('face').className = 'pill ' + (m.face ? 'ok' : 'bad');
+  if (m.preview) $('preview').src = m.preview;
+  const a = m.analysis;
+  if (!a) { for (const r of rows.values()) r.tr.classList.add('dim'); return; }
+  const q = a.quality;
+  $('quality').textContent = q.ok ? 'quality ok' : 'low confidence: ' + q.reasons.join(', ');
+  $('quality').className = 'pill ' + (q.ok ? 'ok' : 'bad');
+  const c = a.calibration;
+  if (c.state === 'collecting') {
+    $('calstate').textContent = `calibrating ${(c.progress * 100).toFixed(0)}%`; $('calstate').className = 'pill bad';
+    $('calib').innerHTML = `<span>Hold a relaxed, neutral face</span><span>${(c.progress * 100).toFixed(0)}%</span>`;
+  } else if (c.state === 'done') {
+    $('calstate').textContent = 'baseline set'; $('calstate').className = 'pill ok'; $('calib').innerHTML = '';
+  }
+  const uncal = c.state !== 'done';
+  $('yaw').textContent = a.head.yaw.toFixed(0) + '°';
+  $('pitch').textContent = a.head.pitch.toFixed(0) + '°';
+  $('roll').textContent = a.head.roll.toFixed(0) + '°';
+  $('bright').textContent = q.brightness.toFixed(0);
+  const e = a.eyes;
+  $('eyeopen').textContent = `${e.closed_right ? 'closed' : e.openness_right.toFixed(2)} / ${e.closed_left ? 'closed' : e.openness_left.toFixed(2)}`;
+  $('blinks').textContent = e.blinks;
+  $('bpm').textContent = m.t > 10 ? e.blinks_per_min.toFixed(0) : '…';
+  if (a.expressions) {
+    $('exprpanel').hidden = false;
+    $('expr').innerHTML = a.expressions.map(([n, v]) =>
+      `<div class="row"><span>${n}</span><div class="meter"><div style="width:${(v * 100).toFixed(0)}%"></div></div><span>${(v * 100).toFixed(0)}%</span></div>`).join('');
+  }
+  const th = hello && hello.config ? hello.config.bands : null;
+  for (const r of a.aus) {
+    const row = rows.get(r.au); if (!row) continue;
+    const isInt = r.kind === 'intensity';
+    const max = isInt ? 5 : 1;
+    const value = isInt ? r.intensity : r.probability;
+    row.fill.style.width = `${Math.min(100, value / max * 100)}%`;
+    row.base.style.left = `${Math.min(100, r.baseline / max * 100)}%`;
+    if (isInt) {
+      row.fill.style.background = BAND_COLOR[r.band];
+      row.band.textContent = BAND_LABEL[r.band];
+      row.band.className = 'band b-' + r.band;
+      if (th) for (const t of row.bar.querySelectorAll('.tick'))
+        t.style.left = `${Math.min(100, (r.baseline + th[t.dataset.th]) / 5 * 100)}%`;
+    } else {
+      row.fill.style.background = r.present ? 'var(--accent)' : 'var(--trace)';
+      for (const t of row.bar.querySelectorAll('.tick')) t.style.display = 'none';
+      row.band.textContent = r.present ? 'present' : `${(r.probability * 100).toFixed(0)}%`;
+      row.band.className = 'band ' + (r.present ? 'b-present' : 'b-none');
+    }
+    const flags = [];
+    if (r.held) flags.push('held (eyes closed)');
+    if (r.maybe_confused_with) flags.push(`may be AU${r.maybe_confused_with}`);
+    row.flags.textContent = flags.join(' · ');
+    row.tr.classList.toggle('dim', !q.ok || uncal);
+  }
+  if (e.event) {
+    const d = document.createElement('div');
+    const label = { blink: 'blink', slow_closure: 'slow eye closure', eyes_closed: 'eyes closed', wink: 'wink' }[e.event.kind];
+    d.textContent = `${e.event.start.toFixed(1)} s  AU${e.event.au} ${label} (${(e.event.duration * 1000).toFixed(0)} ms)`;
+    $('events').prepend(d);
+    while ($('events').childElementCount > 30) $('events').lastChild.remove();
+  }
+}
+
+function renderSummary() {
+  const s = summary; if (!s) return;
+  $('s-dur').textContent = fmtT(s.duration_secs);
+  $('s-face').textContent = s.face_pct.toFixed(0) + '%';
+  $('s-qual').textContent = s.quality_ok_pct.toFixed(0) + '%';
+  $('s-blinks').textContent = s.duration_secs > 10 ? s.blinks_per_min.toFixed(0) : '…';
+  const total = s.aus.reduce((n, a) => n + a.events, 0);
+  $('s-events').textContent = total;
+  const fam = Object.entries(s.families);
+  $('s-families').innerHTML = fam.length ? fam.map(([f, n]) => `<span class="chip fam-${f}">${f}: ${n}</span>`).join('') +
+    s.expressions.map(e => `<span class="chip fam-${e.family}" title="${e.active_secs.toFixed(1)} s total">${e.name} ×${e.events}</span>`).join('')
+    : '<span class="muted">No expression patterns yet.</span>';
+  if (!s.calibrated && total === 0) return;
+  const rows = s.aus.filter(a => a.events > 0).sort((a, b) => b.active_pct - a.active_pct);
+  $('s-aus').innerHTML = rows.length ? rows.map(a => `<tr><td>AU${a.au}</td><td>${a.name}</td>
+    <td><span class="tier ${a.tier}">${a.tier}</span></td><td class="num">${a.events}</td><td class="num">${a.per_min.toFixed(1)}</td>
+    <td class="num">${a.active_pct.toFixed(1)}%</td><td class="num">${a.mean_secs.toFixed(2)} s</td><td class="num">${a.brief_events}</td></tr>`).join('')
+    : '<tr><td colspan="8" class="muted">No AU events yet. Move your face!</td></tr>';
+}
+
+function renderTimeline() {
+  const c = $('timeline'), g = c.getContext('2d');
+  const W = c.width, H = c.height, left = 44, span = 30, rowH = (H - 14) / AU_ROWS.length;
+  g.clearRect(0, 0, W, H);
+  g.font = '10px system-ui'; g.textBaseline = 'middle';
+  const x = t => left + (W - left - 4) * (1 - (nowT - t) / span);
+  for (let s = 0; s <= span; s += 5) {
+    const xx = x(nowT - s); g.fillStyle = '#1d2028'; g.fillRect(xx, 0, 1, H - 12);
+    g.fillStyle = '#5b6170'; g.fillText(s ? `-${s}s` : 'now', xx - 10, H - 5);
+  }
+  AU_ROWS.forEach((au, i) => {
+    const y = i * rowH;
+    g.fillStyle = '#8a90a0'; g.fillText('AU' + au, 4, y + rowH / 2);
+    for (const e of pastEvents) {
+      if (e.au !== au || e.offset < nowT - span) continue;
+      g.globalAlpha = e.low_confidence ? 0.35 : 1;
+      g.fillStyle = e.brief ? '#ec4899' : '#5aa9ff';
+      g.fillRect(x(e.onset), y + 2, Math.max(2, x(e.offset) - x(e.onset)), rowH - 4);
+    }
+    g.globalAlpha = 1;
+    for (const o of ongoing) {
+      if (o.key !== 'AU' + au) continue;
+      g.strokeStyle = o.confirmed ? '#5aa9ff' : '#4a5568';
+      g.strokeRect(x(o.onset), y + 2.5, Math.max(2, x(nowT) - x(o.onset)), rowH - 5);
+    }
+  });
+}
+
+function logEvents(list) {
+  if (!list.length) return;
+  const log = $('log');
+  if (log.firstChild && log.firstChild.className === 'muted') log.innerHTML = '';
+  const bandName = { none: '–', trace: 'trace', low: 'low', medium: 'medium', high: 'high' };
+  for (const e of list) {
+    const d = document.createElement('div');
+    const what = e.au ? `<b>AU${e.au}</b> ${hello ? (hello.aus.find(a => a.au === e.au) || {}).name || '' : ''}` : `<b>${e.key}</b>`;
+    const peak = e.au ? (e.peak_band ? ` · peak ${bandName[e.peak_band]}` : ` · peak ${(e.peak * 100).toFixed(0)}%`) : '';
+    d.innerHTML = `${e.onset.toFixed(1)} s · ${what} · ${(e.duration * 1000).toFixed(0)} ms${peak} · rise ${(e.rise_secs * 1000).toFixed(0)} ms` +
+      (e.brief ? ' · <span class="brief">brief</span>' : '') + (e.low_confidence ? ' · low confidence' : '');
+    if (e.low_confidence) d.className = 'lowc';
+    log.prepend(d);
+  }
+  while (log.childElementCount > 200) log.lastChild.remove();
+}
+
+function connect() {
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen = () => { $('conn').textContent = 'connected'; $('conn').className = 'pill ok'; };
+  ws.onclose = () => { $('conn').textContent = 'disconnected, retrying'; $('conn').className = 'pill bad'; setTimeout(connect, 1500); };
+  ws.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.type === 'hello') { hello = m; buildTable(m.aus, m.config); return; }
+    if (m.type === 'frame') {
+      nowT = m.t;
+      if (m.events) {
+        ongoing = m.events.ongoing || [];
+        if (m.events.finished.length) { pastEvents.push(...m.events.finished); pendingFinished.push(...m.events.finished); }
+        pastEvents = pastEvents.filter(e => e.offset > nowT - 60);
+        latestMatches = m.events.matches || [];
+      }
+      if (m.summary) summary = m.summary;
+      // Eye events must not be lost when frames are coalesced.
+      if (latest && latest.analysis && latest.analysis.eyes.event && scheduled && m.analysis && !m.analysis.eyes.event)
+        m.analysis.eyes.event = latest.analysis.eyes.event;
+      latest = m;
+      if (!scheduled) { scheduled = true; requestAnimationFrame(render); }
+    }
+  };
+}
+$('reset').onclick = () => {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ cmd: 'reset_session' }));
+  pastEvents = []; ongoing = []; summary = null; $('log').innerHTML = '<span class="muted">No events yet.</span>';
+  $('s-aus').innerHTML = '<tr><td colspan="8" class="muted">New session.</td></tr>';
+};
+$('recal').onclick = () => ws && ws.readyState === 1 && ws.send(JSON.stringify({ cmd: 'recalibrate' }));
+connect();
+</script>
+</body>
+</html>
