@@ -1,0 +1,25 @@
+# Analyzer settings. Use with:  facs-live --config config/analyzer.toml
+# All values below are the built-in defaults; change them and restart.
+
+# Seconds of usable neutral-face frames averaged into your per-session baseline.
+calibration_secs = 3.0
+
+# Presence-only AUs (7, 10, 14, 23, 24) count as present when the model's probability is at
+# least `presence_threshold` AND at least `presence_margin` above your neutral baseline.
+presence_threshold = 0.5
+presence_margin = 0.15
+
+# Frames outside these limits are marked "low confidence" and greyed out.
+max_yaw_deg = 20.0
+max_pitch_deg = 20.0
+min_brightness = 50.0
+max_brightness = 215.0
+
+# Intensity bands, on the 0-5 scale *above your neutral baseline*. FACS intensity steps are
+# uneven (A, B, E narrow; C, D wide). Starting values; calibrate them against clips you
+# hand-code with the FACS Manual.
+[bands]
+trace = 0.5   # ~A: shown as "trace?" (uncertain), not counted as present
+low = 1.0     # ~B: counted as present from here up
+medium = 1.5  # ~C
+high = 3.0    # ~D and E

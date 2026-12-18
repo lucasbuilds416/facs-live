@@ -1,0 +1,8 @@
+/target
+# Downloaded by scripts/fetch-models.* (USC research licence; not redistributed here)
+/models/LibreFace_*.onnx
+/models/LibreFace-LICENSE.txt
+/check-out
+/sessions
+__pycache__/
+.venv/

@@ -1,0 +1,42 @@
+[package]
+name = "facs-live"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Live FACS action-unit analyzer: webcam -> face mesh -> LibreFace AUs -> browser dashboard"
+publish = false
+
+[features]
+default = ["webcam", "ort-download"]
+# Live camera input through nokhwa (Media Foundation on Windows, V4L2 on Linux, AVFoundation on macOS).
+webcam = ["dep:nokhwa"]
+# Download a prebuilt ONNX Runtime at build time and copy it next to the binary (easiest on Windows).
+ort-download = ["ort/download-binaries", "ort/copy-dylibs", "ort/tls-native"]
+# Load ONNX Runtime from a library you supply at run time (set ORT_DYLIB_PATH).
+ort-dynamic = ["ort/load-dynamic"]
+# GPU execution providers. Each needs a matching ONNX Runtime build at run time.
+cuda = ["ort/cuda"]
+directml = ["ort/directml"]
+
+[dependencies]
+anyhow = "1"
+axum = { version = "0.8", features = ["ws"] }
+base64 = "0.22"
+clap = { version = "4.6", features = ["derive"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+ndarray = "0.17"
+nokhwa = { version = "0.10", default-features = false, features = ["input-native"], optional = true }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "api-31"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "net", "signal"] }
+toml = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+
+# Keep image maths fast even in debug builds.
+[profile.dev.package."*"]
+opt-level = 2
