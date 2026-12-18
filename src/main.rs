@@ -9,12 +9,15 @@ mod align;
 mod analysis;
 mod au;
 mod capture;
+mod emotions;
+mod events;
 mod face;
 mod facs;
 mod frame;
 mod models;
 mod pipeline;
 mod server;
+mod session;
 
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
@@ -87,6 +90,9 @@ struct RunArgs {
     /// Analyzer settings file (TOML); see config/analyzer.toml.
     #[arg(long)]
     config: Option<PathBuf>,
+    /// Expression-mapping file (TOML); defaults to the built-in copy of config/emotions.toml.
+    #[arg(long)]
+    emotions: Option<PathBuf>,
     #[arg(long, default_value = "127.0.0.1")]
     host: IpAddr,
     #[arg(long, default_value_t = 7878)]
@@ -164,6 +170,7 @@ fn run(a: RunArgs) -> Result<()> {
     models::check_models(&mopts, a.expressions)?;
     models::init_runtime()?;
     let analyzer = load_config(a.config.as_deref())?;
+    let mapping = emotions::Mapping::load(a.emotions.as_deref())?;
 
     let source: Box<dyn capture::FrameSource> = match &a.images {
         Some(p) => Box::new(capture::ImageFolder::new(p, a.fps as f32, a.looping)?),
@@ -187,7 +194,11 @@ fn run(a: RunArgs) -> Result<()> {
         "expressions": a.expressions,
         "aus": facs::AUS,
         "config": &analyzer,
+        "expression_rules": &mapping.rules,
     }))?;
+    let recorder: pipeline::SharedRecorder = Arc::new(std::sync::Mutex::new(
+        session::Recorder::new(analyzer.events.clone(), mapping),
+    ));
 
     let (results_tx, _) = tokio::sync::broadcast::channel::<Arc<String>>(4);
     let (cmd_tx, cmd_rx) = mpsc::channel();
@@ -199,10 +210,11 @@ fn run(a: RunArgs) -> Result<()> {
         preview_every: a.preview_every,
     };
     let tx = results_tx.clone();
+    let rec = recorder.clone();
     let worker = std::thread::Builder::new()
         .name("pipeline".into())
         .spawn(move || {
-            let r = pipeline::run(popts, frames, cmd_rx, tx);
+            let r = pipeline::run(popts, frames, cmd_rx, tx, rec);
             if let Err(e) = &r {
                 eprintln!("pipeline stopped: {e:#}");
             }
@@ -212,7 +224,7 @@ fn run(a: RunArgs) -> Result<()> {
     let rt = tokio::runtime::Runtime::new()?;
     rt.block_on(async move {
         let addr = SocketAddr::new(a.host, a.port);
-        let server = tokio::spawn(server::serve(addr, results_tx, cmd_tx, hello));
+        let server = tokio::spawn(server::serve(addr, results_tx, cmd_tx, hello, recorder));
         let done = tokio::task::spawn_blocking(move || worker.join());
         tokio::select! {
             r = server => { r??; }

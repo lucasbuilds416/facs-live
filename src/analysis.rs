@@ -7,6 +7,7 @@ use std::collections::VecDeque;
 use serde::Serialize;
 
 use crate::au::AuRaw;
+use crate::events::{EventConfig, Smoother};
 use crate::facs::{Band, BandThresholds, Region, Tier, AUS};
 
 #[derive(Clone, Debug, Serialize, serde::Deserialize)]
@@ -26,6 +27,8 @@ pub struct AnalyzerConfig {
     /// Mean brightness of the face crop (0-255) outside this range is marked low confidence.
     pub min_brightness: f32,
     pub max_brightness: f32,
+    /// Smoothing and event settings (Phase 2).
+    pub events: EventConfig,
 }
 
 impl Default for AnalyzerConfig {
@@ -39,6 +42,7 @@ impl Default for AnalyzerConfig {
             max_pitch_deg: 20.0,
             min_brightness: 50.0,
             max_brightness: 215.0,
+            events: EventConfig::default(),
         }
     }
 }
@@ -69,6 +73,9 @@ pub struct AuReading {
     pub held: bool,
     /// Set when this AU and its usual confusion partner are both present.
     pub maybe_confused_with: Option<u8>,
+    /// Level of `relative` at which an event starts (trace level).
+    #[serde(skip)]
+    pub trace_threshold: f32,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -312,6 +319,8 @@ pub struct Analyzer {
     blinks: BlinkTracker,
     last_good: Option<AuRaw>,
     last_t: Option<f64>,
+    smooth_i: [Smoother; 12],
+    smooth_p: [Smoother; 12],
 }
 
 /// AUs around the eyes whose scores are unreliable while the eyes are shut.
@@ -327,6 +336,8 @@ impl Analyzer {
             blinks: BlinkTracker::default(),
             last_good: None,
             last_t: None,
+            smooth_i: [Smoother::default(); 12],
+            smooth_p: [Smoother::default(); 12],
         }
     }
 
@@ -394,6 +405,15 @@ impl Analyzer {
             (None, None) => Calibration::Waiting,
         };
 
+        // Temporal smoothing of the scores shown and used for events.
+        let tau = self.cfg.events.smoothing_secs;
+        let mut smoothed = raw.clone();
+        for i in 0..12 {
+            smoothed.intensity[i] = self.smooth_i[i].update(raw.intensity[i], dt, tau);
+            smoothed.presence[i] = self.smooth_p[i].update(raw.presence[i], dt, tau);
+        }
+        let raw = &smoothed;
+
         // During eye closures, hold eye-region AUs at their last open-eye values.
         if !eyes_hold {
             self.last_good = Some(raw.clone());
@@ -452,6 +472,11 @@ impl Analyzer {
                     present,
                     held,
                     maybe_confused_with: None,
+                    trace_threshold: if kind == "intensity" {
+                        self.cfg.bands.trace
+                    } else {
+                        self.cfg.presence_margin * 0.5
+                    },
                 }
             })
             .collect();

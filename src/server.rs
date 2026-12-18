@@ -16,7 +16,7 @@ use axum::{
 };
 use tokio::sync::broadcast;
 
-use crate::pipeline::Command;
+use crate::pipeline::{Command, SharedRecorder};
 
 const INDEX_HTML: &str = include_str!("../web/index.html");
 
@@ -25,6 +25,7 @@ struct AppState {
     results: broadcast::Sender<Arc<String>>,
     commands: mpsc::Sender<Command>,
     hello: Arc<String>,
+    recorder: SharedRecorder,
 }
 
 pub async fn serve(
@@ -32,20 +33,42 @@ pub async fn serve(
     results: broadcast::Sender<Arc<String>>,
     commands: mpsc::Sender<Command>,
     hello: String,
+    recorder: SharedRecorder,
 ) -> Result<()> {
     let state = AppState {
         results,
         commands,
         hello: Arc::new(hello),
+        recorder,
     };
     let app = Router::new()
         .route("/", get(|| async { Html(INDEX_HTML) }))
         .route("/ws", get(ws_handler))
+        .route("/session.json", get(session_json))
         .with_state(state);
     let listener = tokio::net::TcpListener::bind(addr).await?;
     println!("Dashboard: http://{addr}/  (Ctrl+C to quit)");
     axum::serve(listener, app).await?;
     Ok(())
+}
+
+/// Everything recorded so far, as a download. Built only when asked; never written to disk.
+async fn session_json(State(state): State<AppState>) -> impl IntoResponse {
+    let body = state
+        .recorder
+        .lock()
+        .map(|r| r.export().to_string())
+        .unwrap_or_else(|_| "{}".into());
+    (
+        [
+            (axum::http::header::CONTENT_TYPE, "application/json"),
+            (
+                axum::http::header::CONTENT_DISPOSITION,
+                "attachment; filename=\"facs-session.json\"",
+            ),
+        ],
+        body,
+    )
 }
 
 async fn ws_handler(ws: WebSocketUpgrade, State(state): State<AppState>) -> impl IntoResponse {

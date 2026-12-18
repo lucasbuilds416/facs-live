@@ -23,3 +23,10 @@ trace = 0.5   # ~A: shown as "trace?" (uncertain), not counted as present
 low = 1.0     # ~B: counted as present from here up
 medium = 1.5  # ~C
 high = 3.0    # ~D and E
+
+# Phase 2: smoothing and events.
+[events]
+smoothing_secs = 0.08  # time constant of per-AU smoothing (0 = off)
+min_event_secs = 0.1   # shorter events are dropped as noise
+gap_secs = 0.1         # dips shorter than this don't end an event
+brief_secs = 0.5       # events shorter than this are marked "brief" (micro-expression range)

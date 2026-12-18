@@ -100,6 +100,33 @@ back to the CPU.
 Settings such as the band thresholds live in [`config/analyzer.toml`](config/analyzer.toml)
 (`--config config/analyzer.toml`).
 
+### Session summary, events and expression patterns (Phase 2)
+
+- **Session summary** is the main view: session length, how much of it had a tracked face and
+  good quality, blinks per minute, and per AU the number of events, events per minute, share of
+  time active, mean duration and how many were brief. Automated coding agrees with human coders
+  much better on these session counts than on single frames (Girard et al. 2014), so read
+  these first and treat the live bars as a preview.
+- **Events.** Scores are lightly smoothed over time, then each AU becomes events with an
+  onset (first frame at trace level), apex (peak), offset (last frame above trace) and duration,
+  as FACS coders score them. An event only counts if it reaches the "present" level at least
+  once and lasts at least 0.1 s. Events under 0.5 s are marked **brief**; these are the raw
+  material for micro-expression candidates in Phase 3, not detections. Events where more than
+  30% of frames had a quality warning are marked low confidence. Nothing is counted until the
+  neutral baseline is set.
+- **Timeline and event log**: the last 30 s of events per AU, and a list with duration, peak
+  band and rise time.
+- **Expression patterns** come from a separate, editable file,
+  [`config/emotions.toml`](config/emotions.toml) (`--emotions my-rules.toml`), so the AU layer
+  and the emotion layer stay apart as FACS intends. The defaults are the commonly published
+  prototype AU sets (AU6+AU12, AU1+AU4+AU15, and so on), with labels like "sadness prototype"
+  that describe the face, not the feeling. Brow-only movements (AU1, AU2, AU4 alone) get no
+  emotion label, because they are often speech emphasis. Matches are counted by family
+  (positive, negative, rejection, surprise) in the summary.
+- **New session** clears events and the summary but keeps your baseline. **Download session**
+  saves the summary and every event as JSON (from memory; nothing is written to disk unless you
+  click it).
+
 ## Checking the numbers
 
 The main risk in porting models is preprocessing that is slightly off: scores look plausible
@@ -136,7 +163,10 @@ To use an ONNX Runtime you already have instead of the downloaded one, build wit
 | `src/align.rs` | LibreFace's eye/mouth alignment, ported from its Python and C# code |
 | `src/au.rs` | LibreFace encoder + presence + intensity heads, optional expression model |
 | `src/facs.rs` | AU list, reliability tiers, intensity bands |
-| `src/analysis.rs` | Baseline calibration, bands, blink detection, head pose, quality flags |
+| `src/analysis.rs` | Baseline calibration, smoothing, bands, blink detection, head pose, quality flags |
+| `src/events.rs` | Onset/apex/offset event building and the smoothing filter |
+| `src/emotions.rs`, `config/emotions.toml` | Editable AU-combination → expression-pattern rules |
+| `src/session.rs` | Session record, summary and JSON export |
 | `src/pipeline.rs` | Capture thread (latest frame only) and processing loop |
 | `src/server.rs`, `web/index.html` | Local web server and dashboard |
 | `tools/reference.py` | Python reference for checking the Rust port |
@@ -164,9 +194,13 @@ for judging honesty: describe movements ("AU12 rose for 0.2 s"), never verdicts.
 
 ## Roadmap
 
-1. **Phase 1 (this)**: live AUs, baseline, bands, tiers, blink filter, quality flags.
-2. Phase 2: smoothing, AU events with onset/apex/offset, separate emotion-mapping file,
-   session summary.
+1. **Phase 1 (done)**: live AUs, baseline, bands, tiers, blink filter, quality flags.
+2. **Phase 2 (done)**: smoothing, AU events with onset/apex/offset, separate emotion-mapping
+   file, session summary, event log, timeline, JSON export. Still to check: the gate in the plan,
+   "your own posed expressions get the right label most of the time", needs your webcam.
+   Not yet done from the readings: left/right symmetry (needs one-sided AU measures from
+   landmarks), a landmark check for AU6 vs AU7, and the optional "make each AU at full strength"
+   calibration.
 3. Phase 3: micro-expression candidates (brief AU bursts) on a faster camera.
 4. Phase 4: session review, timeline, export, delete.
 5. Phase 5: voice tonality on the same timeline.

@@ -18,7 +18,27 @@
   .pill.ok { color: var(--solid); border-color: #1f4d33; }
   .pill.bad { color: var(--warn); border-color: #5a4310; }
   button { background: var(--accent); color: #04111f; border: 0; border-radius: 6px; padding: 6px 12px; font-weight: 600; cursor: pointer; }
-  button:hover { filter: brightness(1.1); }
+  button:hover, .btn:hover { filter: brightness(1.1); }
+  .ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  .btn { border-radius: 6px; padding: 6px 12px; font-weight: 600; text-decoration: none; font-size: 13px; }
+  .stack > .panel { margin-bottom: 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .tile { background: #12151b; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  .tile b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .tile span { color: var(--muted); font-size: 11px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; min-height: 26px; margin-bottom: 8px; }
+  .chip { padding: 3px 10px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line); }
+  .fam-positive { color: #4ade80; border-color: #1f4d33; } .fam-negative { color: #93c5fd; border-color: #1e3a5f; }
+  .fam-rejection { color: #fca5a5; border-color: #5f1e1e; } .fam-surprise { color: #fde68a; border-color: #5a4310; }
+  .fam-other { color: var(--muted); }
+  #timeline { width: 100%; height: 230px; display: block; background: #0c0e12; border-radius: 6px; }
+  table.sum td, table.sum th { font-size: 12px; padding: 3px 6px; font-variant-numeric: tabular-nums; }
+  table.sum td.num, table.sum th.num { text-align: right; }
+  #log { max-height: 240px; overflow: auto; font-size: 12px; font-variant-numeric: tabular-nums; }
+  #log div { padding: 2px 0; border-bottom: 1px solid #1d2028; }
+  #log .brief { color: var(--high); }
+  #log .lowc { opacity: .55; }
+  .muted { color: var(--muted); font-size: 12px; }
   main { display: grid; grid-template-columns: 260px 1fr; gap: 16px; padding: 16px; max-width: 1200px; margin: 0 auto; }
   @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
@@ -63,6 +83,8 @@
   <span class="pill" id="quality">quality –</span>
   <span class="pill" id="calstate">baseline –</span>
   <button id="recal" title="Hold a relaxed, neutral face for a few seconds">Recalibrate neutral face</button>
+  <button id="reset" class="ghost" title="Clear events and summary; keeps the baseline">New session</button>
+  <a id="download" class="ghost btn" href="/session.json" download="facs-session.json" title="Summary and every event as JSON">Download session</a>
 </header>
 <main>
   <div class="side">
@@ -94,12 +116,42 @@
       <div id="expr"></div>
     </div>
   </div>
+  <div class="stack">
+  <div class="panel">
+    <h2>Session summary</h2>
+    <div class="tiles">
+      <div class="tile"><b id="s-dur">0:00</b><span>session length</span></div>
+      <div class="tile"><b id="s-face">–</b><span>face tracked</span></div>
+      <div class="tile"><b id="s-qual">–</b><span>good-quality frames</span></div>
+      <div class="tile"><b id="s-blinks">–</b><span>blinks per minute</span></div>
+      <div class="tile"><b id="s-events">0</b><span>AU events</span></div>
+    </div>
+    <div class="chips" id="s-families"></div>
+    <table class="sum">
+      <thead><tr><th>AU</th><th>Name</th><th>Trust</th><th class="num">Events</th><th class="num">Per min</th>
+        <th class="num">Active</th><th class="num">Mean</th><th class="num">Brief (&lt;0.5 s)</th></tr></thead>
+      <tbody id="s-aus"><tr><td colspan="8" class="muted">Events start after the neutral baseline is set.</td></tr></tbody>
+    </table>
+    <p class="muted">Session counts are more trustworthy than any single frame: automated coding matches human coders closely on
+      how often each AU occurs, much less on exact frames (Girard et al. 2014).</p>
+  </div>
+  <div class="panel">
+    <h2>Now</h2>
+    <div class="chips" id="matches"><span class="muted">no expression pattern</span></div>
+    <canvas id="timeline" width="900" height="230"></canvas>
+    <p class="muted">Last 30 s. Bars are AU events (onset to offset); pink = brief (&lt;0.5 s), faded = low-quality frames, outlined = still going.</p>
+  </div>
+  <div class="panel">
+    <h2>Event log</h2>
+    <div id="log"><span class="muted">No events yet.</span></div>
+  </div>
   <div class="panel">
     <h2>Action units, relative to your neutral face</h2>
     <table>
       <thead><tr><th>AU</th><th>Name</th><th>Trust</th><th>Level</th><th>Band</th><th>Notes</th></tr></thead>
       <tbody id="aus"></tbody>
     </table>
+  </div>
   </div>
 </main>
 <p class="notice">
@@ -112,7 +164,11 @@
 <script>
 const $ = id => document.getElementById(id);
 const rows = new Map();
+let latestMatches = [];
 let hello = null, latest = null, scheduled = false, ws = null;
+let pastEvents = [], ongoing = [], summary = null, nowT = 0, pendingFinished = [];
+const AU_ROWS = [1, 2, 4, 5, 6, 7, 9, 10, 12, 14, 15, 17, 20, 23, 24, 25, 26];
+const fmtT = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const BAND_LABEL = { none: '–', trace: 'trace?', low: 'low', medium: 'medium', high: 'high' };
 const BAND_COLOR = { none: 'var(--trace)', trace: 'var(--trace)', low: 'var(--low)', medium: 'var(--med)', high: 'var(--high)' };
 
@@ -142,6 +198,12 @@ function buildTable(aus, cfg) {
 function render() {
   scheduled = false;
   const m = latest; if (!m) return;
+  renderSummary();
+  renderTimeline();
+  logEvents(pendingFinished); pendingFinished = [];
+  $('matches').innerHTML = latestMatches.length
+    ? latestMatches.map(x => `<span class="chip fam-${x.family}" title="${(hello.expression_rules.find(r => r.name === x.name) || {}).note || ''}">${x.name}${x.with.length ? ' +' + x.with.map(a => 'AU' + a).join('+') : ''}</span>`).join('')
+    : '<span class="muted">no expression pattern</span>';
   $('fps').textContent = `${m.fps.toFixed(1)} fps · ${m.proc_ms.toFixed(0)} ms`;
   $('face').textContent = m.face ? 'face tracked' : 'no face';
   $('face').className = 'pill ' + (m.face ? 'ok' : 'bad');
@@ -207,6 +269,71 @@ function render() {
   }
 }
 
+function renderSummary() {
+  const s = summary; if (!s) return;
+  $('s-dur').textContent = fmtT(s.duration_secs);
+  $('s-face').textContent = s.face_pct.toFixed(0) + '%';
+  $('s-qual').textContent = s.quality_ok_pct.toFixed(0) + '%';
+  $('s-blinks').textContent = s.duration_secs > 10 ? s.blinks_per_min.toFixed(0) : '…';
+  const total = s.aus.reduce((n, a) => n + a.events, 0);
+  $('s-events').textContent = total;
+  const fam = Object.entries(s.families);
+  $('s-families').innerHTML = fam.length ? fam.map(([f, n]) => `<span class="chip fam-${f}">${f}: ${n}</span>`).join('') +
+    s.expressions.map(e => `<span class="chip fam-${e.family}" title="${e.active_secs.toFixed(1)} s total">${e.name} ×${e.events}</span>`).join('')
+    : '<span class="muted">No expression patterns yet.</span>';
+  if (!s.calibrated && total === 0) return;
+  const rows = s.aus.filter(a => a.events > 0).sort((a, b) => b.active_pct - a.active_pct);
+  $('s-aus').innerHTML = rows.length ? rows.map(a => `<tr><td>AU${a.au}</td><td>${a.name}</td>
+    <td><span class="tier ${a.tier}">${a.tier}</span></td><td class="num">${a.events}</td><td class="num">${a.per_min.toFixed(1)}</td>
+    <td class="num">${a.active_pct.toFixed(1)}%</td><td class="num">${a.mean_secs.toFixed(2)} s</td><td class="num">${a.brief_events}</td></tr>`).join('')
+    : '<tr><td colspan="8" class="muted">No AU events yet. Move your face!</td></tr>';
+}
+
+function renderTimeline() {
+  const c = $('timeline'), g = c.getContext('2d');
+  const W = c.width, H = c.height, left = 44, span = 30, rowH = (H - 14) / AU_ROWS.length;
+  g.clearRect(0, 0, W, H);
+  g.font = '10px system-ui'; g.textBaseline = 'middle';
+  const x = t => left + (W - left - 4) * (1 - (nowT - t) / span);
+  for (let s = 0; s <= span; s += 5) {
+    const xx = x(nowT - s); g.fillStyle = '#1d2028'; g.fillRect(xx, 0, 1, H - 12);
+    g.fillStyle = '#5b6170'; g.fillText(s ? `-${s}s` : 'now', xx - 10, H - 5);
+  }
+  AU_ROWS.forEach((au, i) => {
+    const y = i * rowH;
+    g.fillStyle = '#8a90a0'; g.fillText('AU' + au, 4, y + rowH / 2);
+    for (const e of pastEvents) {
+      if (e.au !== au || e.offset < nowT - span) continue;
+      g.globalAlpha = e.low_confidence ? 0.35 : 1;
+      g.fillStyle = e.brief ? '#ec4899' : '#5aa9ff';
+      g.fillRect(x(e.onset), y + 2, Math.max(2, x(e.offset) - x(e.onset)), rowH - 4);
+    }
+    g.globalAlpha = 1;
+    for (const o of ongoing) {
+      if (o.key !== 'AU' + au) continue;
+      g.strokeStyle = o.confirmed ? '#5aa9ff' : '#4a5568';
+      g.strokeRect(x(o.onset), y + 2.5, Math.max(2, x(nowT) - x(o.onset)), rowH - 5);
+    }
+  });
+}
+
+function logEvents(list) {
+  if (!list.length) return;
+  const log = $('log');
+  if (log.firstChild && log.firstChild.className === 'muted') log.innerHTML = '';
+  const bandName = { none: '–', trace: 'trace', low: 'low', medium: 'medium', high: 'high' };
+  for (const e of list) {
+    const d = document.createElement('div');
+    const what = e.au ? `<b>AU${e.au}</b> ${hello ? (hello.aus.find(a => a.au === e.au) || {}).name || '' : ''}` : `<b>${e.key}</b>`;
+    const peak = e.au ? (e.peak_band ? ` · peak ${bandName[e.peak_band]}` : ` · peak ${(e.peak * 100).toFixed(0)}%`) : '';
+    d.innerHTML = `${e.onset.toFixed(1)} s · ${what} · ${(e.duration * 1000).toFixed(0)} ms${peak} · rise ${(e.rise_secs * 1000).toFixed(0)} ms` +
+      (e.brief ? ' · <span class="brief">brief</span>' : '') + (e.low_confidence ? ' · low confidence' : '');
+    if (e.low_confidence) d.className = 'lowc';
+    log.prepend(d);
+  }
+  while (log.childElementCount > 200) log.lastChild.remove();
+}
+
 function connect() {
   ws = new WebSocket(`ws://${location.host}/ws`);
   ws.onopen = () => { $('conn').textContent = 'connected'; $('conn').className = 'pill ok'; };
@@ -215,6 +342,14 @@ function connect() {
     const m = JSON.parse(ev.data);
     if (m.type === 'hello') { hello = m; buildTable(m.aus, m.config); return; }
     if (m.type === 'frame') {
+      nowT = m.t;
+      if (m.events) {
+        ongoing = m.events.ongoing || [];
+        if (m.events.finished.length) { pastEvents.push(...m.events.finished); pendingFinished.push(...m.events.finished); }
+        pastEvents = pastEvents.filter(e => e.offset > nowT - 60);
+        latestMatches = m.events.matches || [];
+      }
+      if (m.summary) summary = m.summary;
       // Eye events must not be lost when frames are coalesced.
       if (latest && latest.analysis && latest.analysis.eyes.event && scheduled && m.analysis && !m.analysis.eyes.event)
         m.analysis.eyes.event = latest.analysis.eyes.event;
@@ -223,6 +358,11 @@ function connect() {
     }
   };
 }
+$('reset').onclick = () => {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ cmd: 'reset_session' }));
+  pastEvents = []; ongoing = []; summary = null; $('log').innerHTML = '<span class="muted">No events yet.</span>';
+  $('s-aus').innerHTML = '<tr><td colspan="8" class="muted">New session.</td></tr>';
+};
 $('recal').onclick = () => ws && ws.readyState === 1 && ws.send(JSON.stringify({ cmd: 'recalibrate' }));
 connect();
 </script>

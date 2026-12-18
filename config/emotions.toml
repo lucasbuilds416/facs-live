@@ -1,0 +1,102 @@
+# Expression mapping: groups of action units -> descriptive labels.
+#
+# FACS itself only describes muscle movements. This file is the separate, swappable layer
+# that names common AU combinations. The defaults are the widely published EMFACS-style
+# prototypes for the basic expressions (e.g. Ekman, Friesen & Hager 2002; summarised in many
+# open sources), written here in our own form. Edit freely, or point the app at your own
+# file with --emotions <file>.
+#
+# Labels describe faces, not feelings: "matches the sadness prototype", never "is sad".
+#
+# Fields per rule:
+#   name      short label shown in the app
+#   family    group for the session summary: positive, negative, rejection, surprise, other
+#   all       every one of these AUs must be present
+#   any       at least one of these must be present (optional field)
+#   optional  extra AUs that strengthen the match (shown, not required)
+#   only      if true, the rule matches only when no AUs outside all/any/optional are present
+#   note      caveat shown in the app
+#
+# When two rules match and one's `all` set is contained in the other's (AU12 alone vs
+# AU6+AU12), only the larger one is shown.
+#
+# The LibreFace models cover AUs 1 2 4 5 6 7 9 10 12 14 15 17 20 23 24 25 26.
+# AUs they do not cover (e.g. 16, 22, 27) cannot appear in a match.
+
+[[rule]]
+name = "smile (AU12)"
+family = "positive"
+all = [12]
+note = "Lip corners up. Common in politeness and masking as well as enjoyment."
+
+[[rule]]
+name = "Duchenne smile (AU6+AU12)"
+family = "positive"
+all = [6, 12]
+optional = [25, 26]
+note = "Descriptive name only. AU6 also intensifies negative expressions (Messinger)."
+
+[[rule]]
+name = "sadness prototype"
+family = "negative"
+all = [1, 4, 15]
+optional = [17]
+
+[[rule]]
+name = "sadness variant (AU1+AU15)"
+family = "negative"
+all = [1, 15]
+optional = [4, 17]
+
+[[rule]]
+name = "surprise prototype"
+family = "surprise"
+all = [1, 2, 26]
+optional = [5, 25]
+
+[[rule]]
+name = "fear prototype"
+family = "negative"
+all = [1, 2, 4, 5]
+optional = [7, 20, 25, 26]
+
+[[rule]]
+name = "anger prototype"
+family = "rejection"
+all = [4, 23]
+optional = [5, 7, 17, 24]
+note = "AU23 is hard to score reliably, for people and software."
+
+[[rule]]
+name = "anger variant (AU4+AU5+AU7)"
+family = "rejection"
+all = [4, 5, 7]
+optional = [17, 23, 24]
+
+[[rule]]
+name = "disgust prototype"
+family = "rejection"
+all = [9]
+optional = [10, 15, 17, 25, 26]
+
+[[rule]]
+name = "disgust variant (AU10)"
+family = "rejection"
+all = [10]
+optional = [15, 17, 25, 26]
+
+[[rule]]
+name = "possible contempt (AU14)"
+family = "rejection"
+all = [14]
+only = true
+optional = [25]
+note = "Contempt is one-sided (unilateral AU12/AU14); this app cannot yet tell sides apart."
+
+[[rule]]
+name = "brow movement (no label)"
+family = "other"
+any = [1, 2, 4]
+optional = [25, 26]
+only = true
+note = "Brow-only movements are often speech emphasis or questions, not emotion. Left unlabelled until the voice track (Phase 5) can tell them apart."

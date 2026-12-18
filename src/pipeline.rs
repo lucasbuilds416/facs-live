@@ -16,11 +16,13 @@ use crate::capture::FrameSource;
 use crate::face::FaceTracker;
 use crate::frame::Rgb;
 use crate::models::ModelOptions;
+use crate::session::{FrameEvents, Recorder, Summary};
 
 #[derive(Debug, Clone, Copy, serde::Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum Command {
     Recalibrate,
+    ResetSession,
 }
 
 pub struct PipelineOptions {
@@ -30,6 +32,8 @@ pub struct PipelineOptions {
     /// Send the aligned face crop to the browser every N processed frames (0 = never).
     pub preview_every: u32,
 }
+
+pub type SharedRecorder = std::sync::Arc<std::sync::Mutex<Recorder>>;
 
 #[derive(Serialize)]
 struct FrameMsg<'a> {
@@ -42,6 +46,9 @@ struct FrameMsg<'a> {
     face: bool,
     redetected: bool,
     analysis: Option<&'a Analysis>,
+    events: &'a FrameEvents,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    summary: Option<Summary>,
     #[serde(skip_serializing_if = "Option::is_none")]
     preview: Option<String>,
 }
@@ -77,6 +84,7 @@ pub fn run(
     frames: Receiver<Option<Rgb>>,
     commands: Receiver<Command>,
     out: broadcast::Sender<std::sync::Arc<String>>,
+    recorder: SharedRecorder,
 ) -> Result<()> {
     let mut tracker = FaceTracker::new(&opts.models)?;
     let mut aus = AuModels::new(&opts.models, opts.expressions)?;
@@ -90,6 +98,7 @@ pub fn run(
         while let Ok(cmd) = commands.try_recv() {
             match cmd {
                 Command::Recalibrate => analyzer.recalibrate(),
+                Command::ResetSession => recorder.lock().unwrap().reset(),
             }
         }
         let t0 = Instant::now();
@@ -107,6 +116,13 @@ pub fn run(
                 preview = Some(jpeg_data_url(&crop));
             }
         }
+        let (events, summary) = {
+            let mut rec = recorder.lock().unwrap();
+            let ev = rec.frame(t, analysis.as_ref());
+            // The summary is cheap but does not need to go out every frame.
+            let summary = (n % 10 == 0 || !ev.finished.is_empty()).then(|| rec.summary());
+            (ev, summary)
+        };
         n += 1;
         let dt = last.elapsed().as_secs_f32().max(1e-3);
         last = Instant::now();
@@ -123,6 +139,8 @@ pub fn run(
             face: face.is_some(),
             redetected,
             analysis: analysis.as_ref(),
+            events: &events,
+            summary,
             preview,
         };
         // No receivers (no browser open) is fine.
